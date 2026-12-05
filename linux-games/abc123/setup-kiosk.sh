@@ -23,14 +23,15 @@ apt-get install -y cage python3-pygame
 
 sessions=/usr/share/wayland-sessions
 mkdir -p "$sessions"
+# SDL's X11 route crashes cage's Xwayland; on Wayland, SDL's first window hangs unless cage -d turns off client-side decorations.
 cat >"$sessions/toddler-games.desktop" <<EOF
 [Desktop Entry]
 Name=Toddler Games
 Comment=abc123 full screen with the child lock
-Exec=cage -- /usr/bin/python3 $game
+Exec=env SDL_VIDEODRIVER=wayland cage -d -- /usr/bin/python3 $game
 TryExec=cage
 Type=Application
 EOF
 chmod 644 "$sessions/toddler-games.desktop"
 
-echo "Added \"Toddler Games\" to the login screen. It runs: cage -- /usr/bin/python3 $game"
+echo "Added \"Toddler Games\" to the login screen. It runs: env SDL_VIDEODRIVER=wayland cage -d -- /usr/bin/python3 $game"

@@ -20,7 +20,7 @@ Needs Python 3 and pygame: `sudo apt install python3-pygame`, then `python3 abc1
 
 ## Kiosk session (Child lock)
 
-On the Ubuntu box, run once from this folder: `sudo ./setup-kiosk.sh`. It installs cage and pygame from Ubuntu's packages (cage is in the universe repository) and adds a "Toddler Games" entry to the login screen. Running it again is safe: it rewrites the same entry. The entry runs `cage -- /usr/bin/python3 <this folder>/abc123.py`, so keep the game where it was when you ran the script, or run the script again after moving it. The folder's path may only contain letters, digits, and `/ . _ -`.
+On the Ubuntu box, run once from this folder: `sudo ./setup-kiosk.sh`. It installs cage and pygame from Ubuntu's packages (cage is in the universe repository) and adds a "Toddler Games" entry to the login screen. Running it again is safe: it rewrites the same entry. The entry runs `env SDL_VIDEODRIVER=wayland cage -d -- /usr/bin/python3 <this folder>/abc123.py`, so keep the game where it was when you ran the script, or run the script again after moving it. The folder's path may only contain letters, digits, and `/ . _ -`.
 
 To start it, pick your user at the login screen, choose "Toddler Games" from the gear menu, and log in. cage shows only the game full screen: there is no desktop, panel, or other window, and it has no shortcuts of its own, so Super and Alt+Tab do nothing. It also blocks Ctrl+Alt+F-key console switching. Ctrl+Alt+Del, SysRq, and the power button can't be blocked. Quitting from the parent menu ends the session and returns to the login screen.
 
