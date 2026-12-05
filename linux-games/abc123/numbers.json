@@ -1,0 +1,12 @@
+[
+  {"number": "0", "word": "Zero", "color": "0x607D8BFF", "emoji": null},
+  {"number": "1", "word": "One", "color": "0xE53935FF", "emoji": "1f697"},
+  {"number": "2", "word": "Two", "color": "0x43A047FF", "emoji": "1f438"},
+  {"number": "3", "word": "Three", "color": "0x1E88E5FF", "emoji": "1f41e"},
+  {"number": "4", "word": "Four", "color": "0x8E24AAFF", "emoji": "1f353"},
+  {"number": "5", "word": "Five", "color": "0x3949ABFF", "emoji": "2b50"},
+  {"number": "6", "word": "Six", "color": "0x00897BFF", "emoji": "1f986"},
+  {"number": "7", "word": "Seven", "color": "0x00ACC1FF", "emoji": "1f388"},
+  {"number": "8", "word": "Eight", "color": "0x6D4C41FF", "emoji": "1f36a"},
+  {"number": "9", "word": "Nine", "color": "0xD81B60FF", "emoji": "1f338"}
+]
