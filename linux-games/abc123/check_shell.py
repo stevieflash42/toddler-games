@@ -1,5 +1,6 @@
 """Headless check of the pygame shell: posts real key and mouse events. Exits non-zero on failure."""
 import os
+import tempfile
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
@@ -8,9 +9,12 @@ import pygame  # noqa: E402
 
 from abc123 import App, picture_rects  # noqa: E402
 from abc123 import FLASH_MS, GREEN, SHAKE_MS  # noqa: E402
-from logic import JUMP, QUIZ, QUIZ_RANDOM, YAY  # noqa: E402
+from logic import JUMP, QUIZ, QUIZ_RANDOM, STEP, YAY, Config  # noqa: E402
 
-app = App()
+TMP = tempfile.mkdtemp()
+CONF = os.path.join(TMP, "abc123.conf")  # keeps the checks away from the real config file
+app = App(config=CONF)
+assert os.path.isfile(CONF), "config file created on first launch"
 assert app.game.card.name == "A"
 assert not pygame.mouse.get_visible()
 now = 0
@@ -105,7 +109,7 @@ assert app.game.card.name == "A"
 app.draw(now)
 
 # Jump: each letter or digit key (top row or numpad) shows its own Card; other keys do nothing.
-app = App(JUMP)
+app = App(JUMP, CONF)
 assert app.game.card.name == "A"
 for k, name in [(pygame.K_q, "Q"), (pygame.K_7, "7"), (pygame.K_KP3, "3"), (pygame.K_z, "Z"),
                 (pygame.K_KP0, "0"), (pygame.K_a, "A"), (pygame.K_9, "9"), (pygame.K_m, "M")]:
@@ -120,7 +124,7 @@ press(pygame.K_a)
 assert click(w // 4) == "9"
 
 # Quiz in order: waits for the shown Card's key.
-app = App(QUIZ)
+app = App(QUIZ, CONF)
 played = []
 real_play = app.play
 app.play = lambda sound: (played.append(sound), real_play(sound))
@@ -175,7 +179,7 @@ for _ in range(35):
 assert "".join(seen) == "BCDEFGHIJKLMNOPQRSTUVWXYZ0123456789A", seen
 
 # Quiz random: right keys (top-row digits this time) visit every Card before repeating.
-app = App(QUIZ_RANDOM)
+app = App(QUIZ_RANDOM, CONF)
 seen = [app.game.card.name]
 for _ in range(35):
     name = app.game.card.name
@@ -188,5 +192,65 @@ assert click(w - 1) == seen[-1] and click(0) == seen[-1], "clicks ignored"
 import subprocess, sys  # noqa: E402,E401
 r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "abc123.py"), "nope"], capture_output=True, text=True)
 assert r.returncode != 0 and "usage" in r.stderr, r
+
+# Parent password and parent menu.
+with open(CONF, "w") as f:
+    f.write("password=mum42\nmode=step\n")
+app = App(config=CONF)
+assert app.game.mode == STEP
+center = (w // 2, app.screen.get_height() // 2)
+
+
+def type_keys(keys, gap):
+    """Post key presses gap ms apart, each processed on its own."""
+    global now
+    for k in keys:
+        now += gap
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=k, mod=0, unicode="", scancode=0))
+        app.process(now)
+
+
+PASSWORD = [pygame.K_m, pygame.K_u, pygame.K_m, pygame.K_4, pygame.K_KP2]  # numpad digits count too
+# Typed too slowly: just Step presses, no menu.
+type_keys(PASSWORD, 1300)
+assert not app.game.menu and app.game.card.name == "F"
+# Interrupted by Escape: no menu.
+type_keys(PASSWORD[:2] + [pygame.K_ESCAPE] + PASSWORD[2:], 200)
+assert not app.game.menu
+# Typed quickly: the menu opens, drawn as a dark shade over the Card.
+before = app.game.card.name
+type_keys(PASSWORD, 200)
+assert app.game.menu and app.game.card.name != before, "the password's keys were game presses first"
+shown = app.game.card
+r, g, b, _ = app.screen.get_at((1, 1))
+assert max(r, g, b) < max(shown.color) // 2, "menu shade over the Card"
+# While the menu is open, clicks, letters, and other keys do nothing.
+for x in (0, w - 1):
+    assert click(x) == shown.name and app.game.menu
+for k in [pygame.K_a, pygame.K_9] + other:
+    assert not press(k) and app.game.menu, pygame.key.name(k)
+# Each choice switches Mode, saves it, and a relaunch starts in it.
+for key, mode in ((pygame.K_2, QUIZ), (pygame.K_KP3, QUIZ_RANDOM), (pygame.K_4, JUMP), (pygame.K_KP1, STEP)):
+    if not app.game.menu:
+        type_keys(PASSWORD, 200)
+    assert app.game.menu
+    type_keys([key], 1000)
+    assert not app.game.menu and app.game.mode == mode, (pygame.key.name(key), app.game.mode)
+    assert Config(CONF).mode == mode
+    assert app.screen.get_at((1, 1))[:3] == app.game.card.color, "menu gone"
+    relaunched = App(config=CONF)
+    assert relaunched.game.mode == mode
+app = relaunched
+# Quiz chosen from the menu really is Quiz: clicks are ignored.
+type_keys(PASSWORD, 200)
+type_keys([pygame.K_2], 1000)
+assert app.game.card.name == "A" and click(w - 1) == "A"
+# Quit: the game loop ends (run() returns instead of looping forever).
+pygame.event.clear()
+for k in PASSWORD + [pygame.K_5]:
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=k, mod=0, unicode="", scancode=0))
+app.run()
+assert not pygame.get_init()
+assert Config(CONF).mode == QUIZ, "quitting keeps the saved Mode"
 
 print("shell ok")

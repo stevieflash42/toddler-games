@@ -16,9 +16,20 @@ After editing `numbers.json`, set up the asset tools described in `../../roku-ga
 
 ## Run
 
-Needs Python 3 and pygame: `sudo apt install python3-pygame`, then `python3 abc123.py` (Step), or `python3 abc123.py quiz`, `quiz-random`, or `jump`. The command-line Mode is a stopgap until the parent menu exists.
+Needs Python 3 and pygame: `sudo apt install python3-pygame`, then `python3 abc123.py`. It starts in the last Mode chosen from the parent menu (Step the first time). To try a Mode without saving it, name it: `python3 abc123.py step`, `quiz`, `quiz-random`, or `jump`.
 
-There is no quit key yet (the parent menu comes later). Stop it with `pkill -f abc123.py` from another terminal or SSH.
+## Parent password and parent menu
+
+The first launch creates `abc123.conf` next to the game (gitignored, never committed):
+
+```
+password=changeme
+mode=step
+```
+
+Change `password` to your own word, letters and digits only (case doesn't matter). The game refuses to start if it has anything else, such as spaces.
+
+Type the Parent password within 5 seconds to open the parent menu. Its keys act as normal game presses while you type, and any other key in between starts it over. In the menu, press 1 for Step, 2 for Quiz in order, 3 for Quiz random, 4 for Jump, or 5 to quit (top-row or numpad digits). Clicks and other keys do nothing while the menu is open. A Mode chosen here starts from its first Card and is saved to `mode=` in `abc123.conf`, so the next launch starts in it. Your other lines in the file are kept.
 
 ## Checks
 

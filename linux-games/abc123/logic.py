@@ -1,6 +1,7 @@
 """abc123 game logic. No pygame here, so it can be checked without a display."""
 import json
 import random
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,6 +16,10 @@ MODES = (STEP, QUIZ, QUIZ_RANDOM, JUMP)
 YAY = HERE / "sounds" / "yay.wav"
 TRY_AGAIN = "try-again"  # Quiz, wrong key: shake and faint red overlay, no sound
 CORRECT = "correct"  # Quiz, right key: green flash with "Yay!"
+CONFIG = HERE / "abc123.conf"  # not committed: holds the Parent password and the last Mode
+PLACEHOLDER = "changeme"  # Parent password written to a new config file
+PASSWORD_MS = 5000  # the whole Parent password must be typed within this long
+MENU = {"1": STEP, "2": QUIZ, "3": QUIZ_RANDOM, "4": JUMP, "5": None}  # parent menu keys; None quits
 
 
 @dataclass(frozen=True)
@@ -34,6 +39,34 @@ class Result:
     card: Card
     sound: Path
     cue: str
+    menu: bool = False  # the parent menu is open
+    quit: bool = False  # Quit was chosen in the parent menu
+
+
+class Config:
+    """The config file next to the game: `password=...` and `mode=...` lines. Created if missing."""
+
+    def __init__(self, path=CONFIG):
+        self.path = Path(path)
+        if not self.path.exists():
+            self.path.write_text("# abc123 settings. Change the Parent password (letters and digits only).\n"
+                                 f"password={PLACEHOLDER}\nmode={STEP}\n", encoding="utf-8")
+        values = {}
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                values[k.strip()] = v.strip()
+        self.password = values.get("password", "").lower()
+        if not re.fullmatch("[a-z0-9]+", self.password):
+            raise ValueError(f"{self.path}: password must be letters and digits only")
+        self.mode = values.get("mode") if values.get("mode") in MODES else STEP
+
+    def save_mode(self, mode):
+        """Rewrite the mode line, keeping every other line as the parent wrote it."""
+        self.mode = mode
+        lines = [l for l in self.path.read_text(encoding="utf-8").splitlines()
+                 if l.split("=", 1)[0].strip() != "mode"]
+        self.path.write_text("\n".join(lines + [f"mode={mode}"]) + "\n", encoding="utf-8")
 
 
 def _rgb(c):
@@ -63,13 +96,20 @@ def load_cards(roku=ROKU_ABCS, here=HERE):
 class Game:
     """One Mode over the Sequence. Each input returns a Result, or None if it does nothing."""
 
-    def __init__(self, cards, mode=STEP, rng=None):
-        assert mode in MODES, mode
+    def __init__(self, cards, mode=STEP, rng=None, config=None):
+        """config: a Config for the Parent password and saving the Mode; without one the menu never opens."""
         self.cards = cards
-        self.mode = mode
         self.rng = rng or random.Random()
+        self.config = config
         self.last = None
-        self.order = list(range(len(cards)))
+        self.menu = False
+        self.typed = []  # (key, time) of the latest keys, for the Parent password
+        self._start(mode)
+
+    def _start(self, mode):
+        assert mode in MODES, mode
+        self.mode = mode
+        self.order = list(range(len(self.cards)))
         if mode == QUIZ_RANDOM:
             self.rng.shuffle(self.order)
         self.pos = 0
@@ -81,6 +121,11 @@ class Game:
 
     def key(self, key, now):
         """key: a lowercase letter, a digit, or None for any other key."""
+        if self.menu:
+            return self._menu_key(key)
+        if self._password(key, now):
+            self.menu = True
+            return Result(self.card, None, None, menu=True)
         if key is None or self._throttled(now):
             return None
         if self.mode in (QUIZ, QUIZ_RANDOM):
@@ -95,9 +140,33 @@ class Game:
         return Result(self.card, self.card.sound, None)
 
     def click(self, right_half, now):
-        if self.mode in (QUIZ, QUIZ_RANDOM) or self._throttled(now):
+        if self.menu or self.mode in (QUIZ, QUIZ_RANDOM) or self._throttled(now):
             return None
         self.index = (self.index + (1 if right_half else -1)) % len(self.cards)
+        return Result(self.card, self.card.sound, None)
+
+    def _password(self, key, now):
+        """True when this key completes the Parent password, typed within PASSWORD_MS.
+        Every key counts, throttled or not, and any other key in between breaks it."""
+        if not self.config:
+            return False
+        word = self.config.password
+        self.typed = (self.typed + [(key, now)])[-len(word):]
+        if "".join(k or " " for k, _ in self.typed) == word and now - self.typed[0][1] <= PASSWORD_MS:
+            self.typed = []
+            return True
+        return False
+
+    def _menu_key(self, key):
+        """1-4 pick a Mode (saved, starting from its first Card); 5 quits; anything else does nothing."""
+        if key not in MENU:
+            return None
+        if MENU[key] is None:
+            return Result(self.card, None, None, quit=True)
+        self.menu = False
+        self._start(MENU[key])
+        if self.config:
+            self.config.save_mode(self.mode)
         return Result(self.card, self.card.sound, None)
 
     def _next_quiz_card(self):

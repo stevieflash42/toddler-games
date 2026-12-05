@@ -1,7 +1,9 @@
 """Self-check for the game logic. Runs without a display; exits non-zero on failure."""
 import random
+import tempfile
+from pathlib import Path
 
-from logic import CORRECT, JUMP, QUIZ, QUIZ_RANDOM, TRY_AGAIN, YAY, Game, load_cards
+from logic import CORRECT, JUMP, PLACEHOLDER, QUIZ, QUIZ_RANDOM, STEP, TRY_AGAIN, YAY, Config, Game, load_cards
 
 LETTERS = [chr(c) for c in range(ord("A"), ord("Z") + 1)]
 DIGITS = list("0123456789")
@@ -138,5 +140,99 @@ first = g.card.name
 wrong = "b" if first != "B" else "c"
 assert g.key(wrong, 0).cue == TRY_AGAIN and g.card.name == first
 assert g.click(True, 1000) is None and g.card.name == first
+
+# Config file: created with the placeholder password and Step when missing.
+tmp = Path(tempfile.mkdtemp())
+conf = tmp / "abc123.conf"
+c = Config(conf)
+assert conf.is_file() and (c.password, c.mode) == (PLACEHOLDER, STEP)
+assert f"password={PLACEHOLDER}" in conf.read_text()
+conf.write_text("# my notes\npassword = Mum42\nmode=jump\n")
+c = Config(conf)
+assert (c.password, c.mode) == ("mum42", JUMP), "password is case-insensitive, spaces trimmed"
+conf.write_text("password=mum42\nmode=nope\n")
+assert Config(conf).mode == STEP, "an unknown Mode falls back to Step"
+conf.write_text("password=mum 42\n")
+try:
+    Config(conf)
+    raise AssertionError("a password that can't be typed with letter and digit keys is refused")
+except ValueError:
+    pass
+
+
+def typed(g, word, start, gap):
+    """Type word one key every gap ms from start; returns the last Result."""
+    for i, k in enumerate(word):
+        r = g.key(k, start + i * gap)
+    return r
+
+
+# Parent password: typed within 5 s it opens the menu.
+conf.write_text("password=mum42\nmode=step\n")
+g = Game(cards, STEP, config=Config(conf))
+r = typed(g, "mum42", 0, 1000)  # first to last key: 4 s
+assert r.menu and not r.quit and r.sound is None and r.cue is None
+# While it was being typed, its keys acted as normal Step presses (the last one opened the menu instead).
+assert g.card.name == "E"
+# Typed slower: the keys are just game presses.
+g = Game(cards, STEP, config=Config(conf))
+r = typed(g, "mum42", 0, 1300)  # 5.2 s
+assert not r.menu and r.card.name == "F"
+# Exactly 5 s still counts.
+assert typed(Game(cards, STEP, config=Config(conf)), "mum42", 0, 1250).menu
+# Interrupted by another key, letter, digit, or "other": no menu.
+for extra in ("x", "7", None):
+    g = Game(cards, STEP, config=Config(conf))
+    typed(g, "mu", 0, 100)
+    g.key(extra, 300)
+    r = typed(g, "m42", 400, 100)
+    assert r is None or not r.menu, extra
+# Keys typed faster than the 300 ms throttle still count toward the password.
+g = Game(cards, STEP, config=Config(conf))
+assert typed(g, "mum42", 0, 50).menu
+assert g.card.name == "B", "only the first key got past the throttle"
+# A repeated start still matches ("mmum42").
+assert typed(Game(cards, STEP, config=Config(conf)), "mmum42", 0, 400).menu
+# Quiz: the password's keys give normal Quiz results while typed.
+g = Game(cards, QUIZ, config=Config(conf))
+assert g.key("m", 0).cue == TRY_AGAIN
+assert typed(g, "um42", 400, 400).menu
+# No config, or the menu never opens.
+g = Game(cards)
+assert not any(g.key(k, i * 400).menu for i, k in enumerate(PLACEHOLDER))
+
+# Menu open: clicks and other keys do nothing; 1-5 choose Step, Quiz, Quiz random, Jump, Quit.
+g = Game(cards, STEP, config=Config(conf))
+typed(g, "mum42", 0, 400)
+assert g.menu
+assert g.click(True, 5000) is None and g.click(False, 6000) is None and g.card.name == "E"
+for k in ("a", "0", "6", "9", None):
+    assert g.key(k, 7000) is None and g.menu, k
+for choice, mode in (("2", QUIZ), ("3", QUIZ_RANDOM), ("4", JUMP), ("1", STEP)):
+    r = g.key(choice, 8000)
+    assert not r.menu and not r.quit and not g.menu
+    assert g.mode == mode and Config(conf).mode == mode, "the Mode is saved"
+    assert r.sound == r.card.sound and r.cue is None
+    if mode != QUIZ_RANDOM:
+        assert r.card.name == "A", "a new Mode starts at the start of the Sequence"
+    assert Game(cards, Config(conf).mode).mode == mode
+    typed(g, "mum42", 9000, 400)
+    assert g.menu
+# The chosen Mode really works: Quiz waits for the key.
+g.key("2", 20000)
+assert g.key("b", 21000).cue == TRY_AGAIN
+assert g.key("a", 22000).cue == CORRECT
+# Saving keeps the password and the parent's own lines.
+conf.write_text("# my notes\npassword=mum42\nmode=step\n")
+g = Game(cards, STEP, config=Config(conf))
+typed(g, "mum42", 0, 400)
+g.key("4", 5000)
+text = conf.read_text()
+assert "# my notes" in text and "password=mum42" in text and text.count("mode=") == 1 and "mode=jump" in text
+# Quit.
+g = Game(cards, JUMP, config=Config(conf))
+typed(g, "mum42", 0, 400)
+r = g.key("5", 5000)
+assert r.quit and Config(conf).mode == JUMP, "quitting doesn't change the saved Mode"
 
 print("logic ok")
