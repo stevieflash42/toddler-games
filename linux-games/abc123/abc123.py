@@ -1,4 +1,6 @@
-"""abc123: toddler letters game for Linux. Run with `python3 abc123.py`."""
+"""abc123: toddler letters and numbers game for Linux. Run with `python3 abc123.py`."""
+import math
+
 import pygame
 
 from logic import Game, load_cards
@@ -6,6 +8,30 @@ from logic import Game, load_cards
 KEYS = {getattr(pygame, f"K_{c}"): c for c in "abcdefghijklmnopqrstuvwxyz"}
 KEYS.update({getattr(pygame, f"K_{d}"): d for d in "0123456789"})
 KEYS.update({getattr(pygame, f"K_KP{d}"): d for d in "0123456789"})
+
+
+def square(size, center):
+    r = pygame.Rect(0, 0, size, size)
+    r.center = center
+    return r
+
+
+def picture_rects(count, box):
+    """Where to draw `count` copies of a Card's picture: a centred grid of squares inside `box`."""
+    if not count:
+        return []
+    cols = math.ceil(math.sqrt(count))
+    rows = math.ceil(count / cols)
+    cell = min(box.width // cols, box.height // rows)
+    size = cell * 9 // 10
+    top = box.centery - cell * rows // 2
+    rects = []
+    for i in range(count):
+        row = i // cols
+        in_row = min(cols, count - row * cols)  # the last row may be short; centre it too
+        left = box.centerx - cell * in_row // 2
+        rects.append(square(size, (left + cell * (i % cols) + cell // 2, top + cell * row + cell // 2)))
+    return rects
 
 
 class App:
@@ -37,11 +63,14 @@ class App:
         self.screen.fill(card.color)
         label = self.big.render(card.label, True, "white")
         self.screen.blit(label, label.get_rect(center=(w // 4, h * 2 // 5)))
-        if card.image not in self.images:
-            self.images[card.image] = pygame.image.load(card.image).convert_alpha()
-        size = min(w // 2, h * 3 // 5) * 9 // 10
-        pic = pygame.transform.smoothscale(self.images[card.image], (size, size))
-        self.screen.blit(pic, pic.get_rect(center=(w * 3 // 4, h * 2 // 5)))
+        side = min(w // 2, h * 3 // 5)
+        rects = picture_rects(card.count, square(side, (w * 3 // 4, h * 2 // 5)))
+        if rects:
+            if card.image not in self.images:
+                self.images[card.image] = pygame.image.load(card.image).convert_alpha()
+            pic = pygame.transform.smoothscale(self.images[card.image], rects[0].size)
+            for r in rects:
+                self.screen.blit(pic, r)
         word = self.small.render(card.word, True, "white")
         self.screen.blit(word, word.get_rect(center=(w // 2, h * 17 // 20)))
         pygame.display.flip()

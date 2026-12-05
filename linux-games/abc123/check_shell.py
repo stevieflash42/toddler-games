@@ -6,10 +6,10 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 
 import pygame  # noqa: E402
 
-from abc123 import App  # noqa: E402
+from abc123 import App, picture_rects  # noqa: E402
 
 app = App()
-assert app.game.card.letter == "A"
+assert app.game.card.name == "A"
 assert not pygame.mouse.get_visible()
 now = 0
 
@@ -31,7 +31,7 @@ def click(x):
     pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(x, 10), button=1))
     pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(x, 10), button=1))
     app.process(now)
-    return app.game.card.letter
+    return app.game.card.name
 
 
 allowed = ([getattr(pygame, f"K_{c}") for c in "az"] + [pygame.K_m]
@@ -47,18 +47,58 @@ for k in other:
     assert not press(k), f"{pygame.key.name(k)} should do nothing"
 
 w = app.screen.get_width()
-start = app.game.card.letter
+start = app.game.card.name
 assert click(w * 3 // 4) == chr(ord(start) + 1)
 assert click(w // 4) == start
 app.game.index = 0
-assert click(w // 4) == "Z"
+assert click(w // 4) == "9"
 assert click(w - 1) == "A"
+app.game.index = 25
+assert click(w - 1) == "0"
+assert click(w // 4) == "Z"
+
+# Numpad digits walk the whole Sequence: A-Z, 0-9, then wrap to A.
+app.game.index = 0
+seen = [app.game.card.name]
+for i in range(36):
+    assert press(getattr(pygame, f"K_KP{i % 10}"))
+    seen.append(app.game.card.name)
+assert "".join(seen) == "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789A", seen
+
+# Picture layout: N separate squares inside the box; 0 gets none.
+box = pygame.Rect(100, 50, 400, 300)
+assert picture_rects(0, box) == []
+for n in range(1, 10):
+    rects = picture_rects(n, box)
+    assert len(rects) == n and all(box.contains(r) for r in rects), n
+    assert not any(a.colliderect(b) for i, a in enumerate(rects) for b in rects[i + 1:]), n
+
+# Every Card draws; a number Card shows its picture in each of its N squares and nowhere else.
+h = app.screen.get_height()
+side = min(w // 2, h * 3 // 5)
+pics = pygame.Rect(0, 0, side, side)
+pics.center = (w * 3 // 4, h * 2 // 5)
+for i, card in enumerate(app.game.cards):
+    app.game.index = i
+    app.draw()
+    rects = picture_rects(card.count, pics)
+    assert len(rects) == card.count
+    for r in rects:
+        area = pygame.surfarray.pixels3d(app.screen.subsurface(r))
+        assert (area != card.color).any(), f"{card.name}: picture missing"
+        del area
+    for gap in (pygame.Rect(pics.left, pics.top, 2, 2), pygame.Rect(pics.right - 2, pics.bottom - 2, 2, 2)):
+        if not any(r.colliderect(gap) for r in rects):
+            area = pygame.surfarray.pixels3d(app.screen.subsurface(gap))
+            assert (area == card.color).all(), f"{card.name}: unexpected drawing"
+            del area
 
 # Mouse wheel is not a click.
+app.game.index = 0
 now += 1000
 pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(w - 1, 10), button=4))
 app.process(now)
-assert app.game.card.letter == "A"
+assert app.game.card.name == "A"
 
 app.draw()
 print("shell ok")

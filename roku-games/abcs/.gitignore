@@ -4,3 +4,4 @@ node_modules/
 
 /twemoji-svg**
 /voices/**
+__pycache__/

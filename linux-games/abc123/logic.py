@@ -3,29 +3,43 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-ROKU_ABCS = Path(__file__).resolve().parent.parent.parent / "roku-games" / "abcs"
+HERE = Path(__file__).resolve().parent
+ROKU_ABCS = HERE.parent.parent / "roku-games" / "abcs"
 THROTTLE_MS = 300  # same as the Roku and web games
 
 
 @dataclass(frozen=True)
 class Card:
-    letter: str
+    name: str  # "A".."Z" or "0".."9"
     label: str
     word: str
     color: tuple
-    image: Path
+    image: Path  # None when count is 0
+    count: int  # copies of the picture to draw
     sound: Path
 
 
-def load_cards(roku=ROKU_ABCS):
-    """Letter Cards, read in place from the Roku ABCs assets."""
+def _rgb(c):
+    """"0xRRGGBBAA" -> (r, g, b)"""
+    return int(c[2:4], 16), int(c[4:6], 16), int(c[6:8], 16)
+
+
+def _read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_cards(roku=ROKU_ABCS, here=HERE):
+    """The Sequence: letter Cards read in place from the Roku ABCs assets, then number Cards."""
     cards = []
-    for item in json.loads((roku / "words.json").read_text(encoding="utf-8")):
+    for item in _read(roku / "words.json"):
         l = item["letter"].lower()
-        c = item["color"]  # "0xRRGGBBAA"
-        cards.append(Card(item["letter"], item["letter"] + l, item["word"],
-                          (int(c[2:4], 16), int(c[4:6], 16), int(c[6:8], 16)),
-                          roku / "images" / f"{l}.png", roku / "sounds" / f"{l}.wav"))
+        cards.append(Card(item["letter"], item["letter"] + l, item["word"], _rgb(item["color"]),
+                          roku / "images" / f"{l}.png", 1, roku / "sounds" / f"{l}.wav"))
+    for item in _read(here / "numbers.json"):
+        n = item["number"]
+        cards.append(Card(n, n, item["word"], _rgb(item["color"]),
+                          here / "images" / f"{n}.png" if item["emoji"] else None, int(n),
+                          here / "sounds" / f"{n}.wav"))
     return cards
 
 
