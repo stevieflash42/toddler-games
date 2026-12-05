@@ -7,6 +7,7 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 import pygame  # noqa: E402
 
 from abc123 import App, picture_rects  # noqa: E402
+from logic import JUMP  # noqa: E402
 
 app = App()
 assert app.game.card.name == "A"
@@ -101,4 +102,25 @@ app.process(now)
 assert app.game.card.name == "A"
 
 app.draw()
+
+# Jump: each letter or digit key (top row or numpad) shows its own Card; other keys do nothing.
+app = App(JUMP)
+assert app.game.card.name == "A"
+for k, name in [(pygame.K_q, "Q"), (pygame.K_7, "7"), (pygame.K_KP3, "3"), (pygame.K_z, "Z"),
+                (pygame.K_KP0, "0"), (pygame.K_a, "A"), (pygame.K_9, "9"), (pygame.K_m, "M")]:
+    assert press(k), f"{pygame.key.name(k)} should change the Card"
+    assert app.game.card.name == name, (pygame.key.name(k), app.game.card.name)
+for k in other:
+    assert not press(k), f"{pygame.key.name(k)} should do nothing"
+    assert app.game.card.name == "M"
+assert click(w * 3 // 4) == "N"
+assert click(w // 4) == "M"
+press(pygame.K_a)
+assert click(w // 4) == "9"
+
+# An unknown Mode on the command line is refused before any window opens.
+import subprocess, sys  # noqa: E402,E401
+r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "abc123.py"), "nope"], capture_output=True, text=True)
+assert r.returncode != 0 and "usage" in r.stderr, r
+
 print("shell ok")

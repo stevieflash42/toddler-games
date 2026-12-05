@@ -1,9 +1,10 @@
-"""abc123: toddler letters and numbers game for Linux. Run with `python3 abc123.py`."""
+"""abc123: toddler letters and numbers game for Linux. Run with `python3 abc123.py [step|jump]`."""
 import math
+import sys
 
 import pygame
 
-from logic import Game, load_cards
+from logic import MODES, STEP, Game, load_cards
 
 KEYS = {getattr(pygame, f"K_{c}"): c for c in "abcdefghijklmnopqrstuvwxyz"}
 KEYS.update({getattr(pygame, f"K_{d}"): d for d in "0123456789"})
@@ -35,13 +36,13 @@ def picture_rects(count, box):
 
 
 class App:
-    def __init__(self):
+    def __init__(self, mode=STEP):
         pygame.init()
         pygame.mixer.init()
         self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
         pygame.mouse.set_visible(False)
         pygame.event.set_grab(True)
-        self.game = Game(load_cards())
+        self.game = Game(load_cards(), mode)
         h = self.screen.get_height()
         self.big = pygame.font.Font(None, h * 2 // 5)
         self.small = pygame.font.Font(None, h // 6)
@@ -98,4 +99,8 @@ class App:
 
 
 if __name__ == "__main__":
-    App().run()
+    # Temporary way to pick the Mode until the parent menu exists.
+    mode = sys.argv[1] if len(sys.argv) > 1 else STEP
+    if mode not in MODES:
+        sys.exit(f"usage: abc123.py [{'|'.join(MODES)}]")
+    App(mode).run()

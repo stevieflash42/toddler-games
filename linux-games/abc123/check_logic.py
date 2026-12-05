@@ -1,5 +1,5 @@
 """Self-check for the game logic. Runs without a display; exits non-zero on failure."""
-from logic import Game, load_cards
+from logic import JUMP, Game, load_cards
 
 LETTERS = [chr(c) for c in range(ord("A"), ord("Z") + 1)]
 DIGITS = list("0123456789")
@@ -52,5 +52,26 @@ assert g.click(False, t + 600).name == "8"
 g.index = 25
 assert g.click(True, t + 900).name == "0"
 assert g.click(False, t + 1200).name == "Z"
+
+# Jump: each letter or digit key shows its own Card; other keys do nothing.
+g = Game(cards, JUMP)
+assert g.card.name == "A"
+assert g.key("q", 0).name == "Q"
+assert g.key("7", 1000).name == "7"
+assert g.key("z", 2000).name == "Z"
+assert g.key("0", 3000).name == "0"
+assert g.key(None, 4000) is None and g.card.name == "0"
+# Pressing the shown Card's key shows it again (so its audio replays).
+assert g.key("0", 5000).name == "0"
+# Throttle applies in Jump too.
+assert g.key("b", 5299) is None and g.card.name == "0"
+assert g.key("b", 5300).name == "B"
+# Clicks step through the Sequence from the Card shown: back from A wraps to 9.
+assert g.click(True, 6000).name == "C"
+assert g.click(False, 7000).name == "B"
+assert g.key("a", 8000).name == "A"
+assert g.click(False, 9000).name == "9"
+assert g.key("9", 10000).name == "9"
+assert g.click(True, 11000).name == "A"
 
 print("logic ok")

@@ -6,6 +6,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROKU_ABCS = HERE.parent.parent / "roku-games" / "abcs"
 THROTTLE_MS = 300  # same as the Roku and web games
+STEP = "step"
+JUMP = "jump"
+MODES = (STEP, JUMP)
 
 
 @dataclass(frozen=True)
@@ -44,10 +47,12 @@ def load_cards(roku=ROKU_ABCS, here=HERE):
 
 
 class Game:
-    """Step mode. Each input returns the Card to show, or None if nothing changes."""
+    """Step or Jump mode. Each input returns the Card to show, or None if nothing changes."""
 
-    def __init__(self, cards):
+    def __init__(self, cards, mode=STEP):
+        assert mode in MODES, mode
         self.cards = cards
+        self.mode = mode
         self.index = 0
         self.last = None
 
@@ -59,6 +64,9 @@ class Game:
         """key: a lowercase letter, a digit, or None for any other key."""
         if key is None:
             return None
+        if self.mode == JUMP:
+            target = next(i for i, c in enumerate(self.cards) if c.name.lower() == key)
+            return self._move(target - self.index, now)
         return self._move(1, now)
 
     def click(self, right_half, now):

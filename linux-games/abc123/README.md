@@ -1,6 +1,6 @@
 # abc123 (Linux)
 
-Toddler letters and numbers game for Ubuntu: full screen, cursor hidden, starts on the A Card. The Sequence is A–Z then 0–9. In Step, any letter or digit key (top row or numpad) shows the next Card, wrapping 9 to A. Clicking the right half of the screen goes forward, the left half goes back. Every other key does nothing. Inputs closer than 300 ms apart are ignored.
+Toddler letters and numbers game for Ubuntu: full screen, cursor hidden, starts on the A Card. The Sequence is A–Z then 0–9. In Step, any letter or digit key (top row or numpad) shows the next Card, wrapping 9 to A. In Jump, each letter key shows that letter's Card and each digit key shows that number's Card. In both Modes, clicking the right half of the screen goes forward, the left half goes back. Every other key does nothing. Inputs closer than 300 ms apart are ignored.
 
 Letter words, pictures, and sounds are read in place from `../../roku-games/abcs/`.
 
@@ -12,7 +12,7 @@ After editing `numbers.json`, set up the asset tools described in `../../roku-ga
 
 ## Run
 
-Needs Python 3 and pygame: `sudo apt install python3-pygame`, then `python3 abc123.py`.
+Needs Python 3 and pygame: `sudo apt install python3-pygame`, then `python3 abc123.py` (Step) or `python3 abc123.py jump`. The command-line Mode is a stopgap until the parent menu exists.
 
 There is no quit key yet (the parent menu comes later). Stop it with `pkill -f abc123.py` from another terminal or SSH.
 
