@@ -1,14 +1,21 @@
-"""abc123: toddler letters and numbers game for Linux. Run with `python3 abc123.py [step|jump]`."""
+"""abc123: toddler letters and numbers game for Linux. Run with `python3 abc123.py [step|quiz|quiz-random|jump]`."""
 import math
 import sys
 
 import pygame
 
-from logic import MODES, STEP, Game, load_cards
+from logic import CORRECT, MODES, STEP, THROTTLE_MS, TRY_AGAIN, Game, load_cards
 
 KEYS = {getattr(pygame, f"K_{c}"): c for c in "abcdefghijklmnopqrstuvwxyz"}
 KEYS.update({getattr(pygame, f"K_{d}"): d for d in "0123456789"})
 KEYS.update({getattr(pygame, f"K_KP{d}"): d for d in "0123456789"})
+SHAKE_MS = 400  # Try-again cue length
+SHAKE_PX = 30  # how far the Card moves sideways at the start of the shake
+RED = (255, 0, 0, 50)  # see-through red over the Card during the shake
+# Green flash on a right Quiz key. The "Yay!" speech is done by then (about 0.2 s), and no other
+# input can be accepted before it ends, so the next Card's audio always gets played.
+FLASH_MS = THROTTLE_MS
+GREEN = (0, 220, 0, 110)
 
 
 def square(size, center):
@@ -48,24 +55,48 @@ class App:
         self.small = pygame.font.Font(None, h // 6)
         self.images = {}
         self.sounds = {}
-        self.show()
+        self.cue = None  # TRY_AGAIN or CORRECT while its animation runs
+        self.cue_at = 0
+        self.shown = self.game.card  # the Card on screen; during the green flash, the one just answered
+        self.play(self.shown.sound)
+        self.draw(0)
 
-    def show(self):
-        card = self.game.card
-        if card.sound not in self.sounds:
-            self.sounds[card.sound] = pygame.mixer.Sound(card.sound)
-        pygame.mixer.stop()  # a new Card's audio stops the previous one
-        self.sounds[card.sound].play()
-        self.draw()
+    def play(self, sound):
+        if sound not in self.sounds:
+            self.sounds[sound] = pygame.mixer.Sound(sound)
+        pygame.mixer.stop()  # new audio stops the previous one
+        self.sounds[sound].play()
 
-    def draw(self):
-        card = self.game.card
+    def show(self, result, now):
+        self.cue, self.cue_at = result.cue, now
+        if result.sound:  # the Try-again cue is silent
+            self.play(result.sound)
+        self.draw(now)
+
+    def update(self, now):
+        """Advance the cue animation; at the end of the green flash, show the next Card with its audio."""
+        if self.cue is None:
+            return
+        if now - self.cue_at >= (FLASH_MS if self.cue == CORRECT else SHAKE_MS):
+            if self.cue == CORRECT:
+                self.play(self.game.card.sound)
+            self.cue = None
+        self.draw(now)
+
+    def draw(self, now):
+        if self.cue != CORRECT:  # after a right Quiz key, the next Card waits for the flash to end
+            self.shown = self.game.card
+        card = self.shown
         w, h = self.screen.get_size()
+        t = now - self.cue_at
+        dx = 0
+        if self.cue == TRY_AGAIN:
+            dx = round(SHAKE_PX * (1 - t / SHAKE_MS) * math.sin(t / SHAKE_MS * 6 * math.pi))
         self.screen.fill(card.color)
         label = self.big.render(card.label, True, "white")
-        self.screen.blit(label, label.get_rect(center=(w // 4, h * 2 // 5)))
+        self.screen.blit(label, label.get_rect(center=(w // 4 + dx, h * 2 // 5)))
         side = min(w // 2, h * 3 // 5)
-        rects = picture_rects(card.count, square(side, (w * 3 // 4, h * 2 // 5)))
+        rects = picture_rects(card.count, square(side, (w * 3 // 4 + dx, h * 2 // 5)))
         if rects:
             if card.image not in self.images:
                 self.images[card.image] = pygame.image.load(card.image).convert_alpha()
@@ -73,11 +104,16 @@ class App:
             for r in rects:
                 self.screen.blit(pic, r)
         word = self.small.render(card.word, True, "white")
-        self.screen.blit(word, word.get_rect(center=(w // 2, h * 17 // 20)))
+        self.screen.blit(word, word.get_rect(center=(w // 2 + dx, h * 17 // 20)))
+        if self.cue:
+            overlay = pygame.Surface((w, h), pygame.SRCALPHA)
+            overlay.fill(RED if self.cue == TRY_AGAIN else GREEN)
+            self.screen.blit(overlay, (0, 0))
         pygame.display.flip()
 
     def process(self, now):
         """Handle queued events. Returns False when the window was closed."""
+        self.update(now)  # end a finished cue before new input can start another
         for e in pygame.event.get():
             if e.type == pygame.QUIT:
                 return False
@@ -88,7 +124,7 @@ class App:
             else:
                 continue
             if shown:
-                self.show()
+                self.show(shown, now)
         return True
 
     def run(self):

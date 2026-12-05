@@ -7,7 +7,8 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 import pygame  # noqa: E402
 
 from abc123 import App, picture_rects  # noqa: E402
-from logic import JUMP  # noqa: E402
+from abc123 import FLASH_MS, GREEN, SHAKE_MS  # noqa: E402
+from logic import JUMP, QUIZ, QUIZ_RANDOM, YAY  # noqa: E402
 
 app = App()
 assert app.game.card.name == "A"
@@ -81,7 +82,7 @@ pics = pygame.Rect(0, 0, side, side)
 pics.center = (w * 3 // 4, h * 2 // 5)
 for i, card in enumerate(app.game.cards):
     app.game.index = i
-    app.draw()
+    app.draw(now)
     rects = picture_rects(card.count, pics)
     assert len(rects) == card.count
     for r in rects:
@@ -101,7 +102,7 @@ pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(w - 1, 10), bu
 app.process(now)
 assert app.game.card.name == "A"
 
-app.draw()
+app.draw(now)
 
 # Jump: each letter or digit key (top row or numpad) shows its own Card; other keys do nothing.
 app = App(JUMP)
@@ -117,6 +118,71 @@ assert click(w * 3 // 4) == "N"
 assert click(w // 4) == "M"
 press(pygame.K_a)
 assert click(w // 4) == "9"
+
+# Quiz in order: waits for the shown Card's key.
+app = App(QUIZ)
+played = []
+real_play = app.play
+app.play = lambda sound: (played.append(sound), real_play(sound))
+corner = (w - 1, app.screen.get_height() - 1)
+assert app.game.card.name == "A"
+
+
+def tick(dt):
+    """No input, just time passing."""
+    global now
+    now += dt
+    app.process(now)
+
+
+# Wrong letter, top-row digit, or numpad digit: the silent Try-again cue, and the Card stays.
+a = app.game.card
+for k in (pygame.K_b, pygame.K_7, pygame.K_KP3):
+    played.clear()
+    assert not press(k) and app.game.card.name == "A"
+    assert played == [], "the Try-again cue is silent"
+    r, g, b, _ = app.screen.get_at(corner)
+    assert (r, g, b) != a.color and r >= a.color[0] and g <= a.color[1], "faint red overlay"
+    still = app.screen.copy()
+    tick(SHAKE_MS // 12)  # a quarter of the first wobble
+    assert pygame.image.tobytes(app.screen, "RGB") != pygame.image.tobytes(still, "RGB"), "the Card shakes"
+    tick(SHAKE_MS - SHAKE_MS // 12)
+    assert app.screen.get_at(corner)[:3] == a.color, "overlay gone after the shake"
+    assert played == []
+# Other keys and clicks do nothing, and make no sound.
+played.clear()
+for k in other:
+    assert not press(k), f"{pygame.key.name(k)} should do nothing"
+assert click(w * 3 // 4) == "A" and click(w // 4) == "A"
+assert played == [] and app.screen.get_at(corner)[:3] == a.color
+# Right key: "Yay!" and a green flash over the answered Card, then the next Card with its own audio.
+assert press(pygame.K_a) and app.game.card.name == "B"
+assert played == [YAY], played
+flash = [c + (o - c) * GREEN[3] / 255 for c, o in zip(a.color, GREEN)]
+assert all(abs(p - f) <= 2 for p, f in zip(app.screen.get_at(corner), flash)), "green flash over the A Card"
+tick(FLASH_MS - 1)
+assert played == [YAY]
+tick(1)
+b_card = app.game.card
+assert played == [YAY, b_card.sound], played
+assert app.screen.get_at(corner)[:3] == b_card.color
+# Right keys walk the whole Sequence (numpad digits for numbers) and wrap 9 -> A.
+seen = ["B"]
+for _ in range(35):
+    name = app.game.card.name
+    assert press(getattr(pygame, f"K_KP{name}") if name.isdigit() else getattr(pygame, f"K_{name.lower()}"))
+    seen.append(app.game.card.name)
+assert "".join(seen) == "BCDEFGHIJKLMNOPQRSTUVWXYZ0123456789A", seen
+
+# Quiz random: right keys (top-row digits this time) visit every Card before repeating.
+app = App(QUIZ_RANDOM)
+seen = [app.game.card.name]
+for _ in range(35):
+    name = app.game.card.name
+    assert press(getattr(pygame, f"K_{name.lower()}"))
+    seen.append(app.game.card.name)
+assert sorted(seen) == sorted("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"), seen
+assert click(w - 1) == seen[-1] and click(0) == seen[-1], "clicks ignored"
 
 # An unknown Mode on the command line is refused before any window opens.
 import subprocess, sys  # noqa: E402,E401

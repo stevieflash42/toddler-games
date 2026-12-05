@@ -1,5 +1,6 @@
 """abc123 game logic. No pygame here, so it can be checked without a display."""
 import json
+import random
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -8,7 +9,12 @@ ROKU_ABCS = HERE.parent.parent / "roku-games" / "abcs"
 THROTTLE_MS = 300  # same as the Roku and web games
 STEP = "step"
 JUMP = "jump"
-MODES = (STEP, JUMP)
+QUIZ = "quiz"  # Quiz in Sequence order
+QUIZ_RANDOM = "quiz-random"  # Quiz in a shuffled order, reshuffled after every Card has been shown
+MODES = (STEP, QUIZ, QUIZ_RANDOM, JUMP)
+YAY = HERE / "sounds" / "yay.wav"
+TRY_AGAIN = "try-again"  # Quiz, wrong key: shake and faint red overlay, no sound
+CORRECT = "correct"  # Quiz, right key: green flash with "Yay!"
 
 
 @dataclass(frozen=True)
@@ -20,6 +26,14 @@ class Card:
     image: Path  # None when count is 0
     count: int  # copies of the picture to draw
     sound: Path
+
+
+@dataclass(frozen=True)
+class Result:
+    """What an accepted input does: the Card to show, the audio to play (or None), and the cue (or None)."""
+    card: Card
+    sound: Path
+    cue: str
 
 
 def _rgb(c):
@@ -47,14 +61,19 @@ def load_cards(roku=ROKU_ABCS, here=HERE):
 
 
 class Game:
-    """Step or Jump mode. Each input returns the Card to show, or None if nothing changes."""
+    """One Mode over the Sequence. Each input returns a Result, or None if it does nothing."""
 
-    def __init__(self, cards, mode=STEP):
+    def __init__(self, cards, mode=STEP, rng=None):
         assert mode in MODES, mode
         self.cards = cards
         self.mode = mode
-        self.index = 0
+        self.rng = rng or random.Random()
         self.last = None
+        self.order = list(range(len(cards)))
+        if mode == QUIZ_RANDOM:
+            self.rng.shuffle(self.order)
+        self.pos = 0
+        self.index = self.order[0]
 
     @property
     def card(self):
@@ -62,19 +81,39 @@ class Game:
 
     def key(self, key, now):
         """key: a lowercase letter, a digit, or None for any other key."""
-        if key is None:
+        if key is None or self._throttled(now):
             return None
+        if self.mode in (QUIZ, QUIZ_RANDOM):
+            if key != self.card.name.lower():
+                return Result(self.card, None, TRY_AGAIN)
+            self._next_quiz_card()
+            return Result(self.card, YAY, CORRECT)
         if self.mode == JUMP:
-            target = next(i for i, c in enumerate(self.cards) if c.name.lower() == key)
-            return self._move(target - self.index, now)
-        return self._move(1, now)
+            self.index = next(i for i, c in enumerate(self.cards) if c.name.lower() == key)
+        else:
+            self.index = (self.index + 1) % len(self.cards)
+        return Result(self.card, self.card.sound, None)
 
     def click(self, right_half, now):
-        return self._move(1 if right_half else -1, now)
-
-    def _move(self, delta, now):
-        if self.last is not None and now - self.last < THROTTLE_MS:
+        if self.mode in (QUIZ, QUIZ_RANDOM) or self._throttled(now):
             return None
+        self.index = (self.index + (1 if right_half else -1)) % len(self.cards)
+        return Result(self.card, self.card.sound, None)
+
+    def _next_quiz_card(self):
+        self.pos += 1
+        if self.pos == len(self.order):
+            self.pos = 0
+            if self.mode == QUIZ_RANDOM:
+                ended = self.order[-1]
+                self.rng.shuffle(self.order)
+                if self.order[0] == ended:  # don't ask for the same Card twice in a row
+                    self.order[0], self.order[-1] = self.order[-1], self.order[0]
+        self.index = self.order[self.pos]
+
+    def _throttled(self, now):
+        """True if too soon after the last accepted input; otherwise accepts this one."""
+        if self.last is not None and now - self.last < THROTTLE_MS:
+            return True
         self.last = now
-        self.index = (self.index + delta) % len(self.cards)
-        return self.card
+        return False
