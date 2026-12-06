@@ -22,7 +22,8 @@ MENU_SHADE = (0, 0, 0, 200)
 MENU_LINES = ("Parent menu", "1  Step", "2  Quiz in order", "3  Quiz random", "4  Jump", "5  Quit")
 # The keyboard's volume keys (Fn+F-key on many laptops) change the system volume while the parent menu is open.
 # cage has no volume control of its own, so the game does it.
-VOLUME_KEYS = {pygame.K_VOLUMEUP: "5%+", pygame.K_VOLUMEDOWN: "5%-"}
+# By SDL name: pygame 2.6 has no K_VOLUMEUP/K_VOLUMEDOWN constants.
+VOLUME_KEYS = {pygame.key.key_code("VolumeUp"): "5%+", pygame.key.key_code("VolumeDown"): "5%-"}
 SINK = "@DEFAULT_AUDIO_SINK@"
 
 

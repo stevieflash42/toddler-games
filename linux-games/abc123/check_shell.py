@@ -60,7 +60,7 @@ for k in allowed:
 other = [pygame.K_ESCAPE, pygame.K_TAB, pygame.K_LSUPER, pygame.K_RSUPER, pygame.K_LEFT, pygame.K_RIGHT,
          pygame.K_UP, pygame.K_DOWN, pygame.K_F1, pygame.K_F4, pygame.K_F12, pygame.K_SPACE, pygame.K_RETURN,
          pygame.K_LALT, pygame.K_LCTRL, pygame.K_LSHIFT, pygame.K_KP_ENTER, pygame.K_KP_PLUS, pygame.K_MINUS,
-         pygame.K_VOLUMEUP, pygame.K_VOLUMEDOWN]
+         *abc123.VOLUME_KEYS]
 for k in other:
     assert not press(k), f"{pygame.key.name(k)} should do nothing"
 
