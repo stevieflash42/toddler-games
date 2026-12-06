@@ -1,7 +1,9 @@
 """abc123 game logic. No pygame here, so it can be checked without a display."""
+import array
 import json
 import random
 import re
+import wave
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,8 +16,26 @@ QUIZ = "quiz"  # Quiz in Sequence order
 QUIZ_RANDOM = "quiz-random"  # Quiz in a shuffled order, reshuffled after every Card has been shown
 MODES = (STEP, QUIZ, QUIZ_RANDOM, JUMP)
 YAY = HERE / "sounds" / "yay.wav"
+SPEECH_LEVEL = 328  # 1% of 16-bit full scale: anything quieter counts as silence
+
+
+def speech_end_ms(path):
+    """When the last sound louder than SPEECH_LEVEL ends in a 16-bit mono WAV; 0 if it is silent."""
+    with wave.open(str(path)) as w:
+        rate = w.getframerate()
+        samples = array.array("h", w.readframes(w.getnframes()))
+    for i in range(len(samples) - 1, -1, -1):
+        if abs(samples[i]) > SPEECH_LEVEL:
+            return i * 1000 // rate
+    return 0
+
+
+# A right Quiz key blocks input until yay.wav's speech is over, so the next Card's audio can't cut it short.
+# Read from the file because the clip can be re-recorded (tools/record.py).
+cheer_speech_ms = speech_end_ms(YAY)
+CHEER_MS = max(THROTTLE_MS, cheer_speech_ms + 100)  # +100: the speech's soft fade-out, below SPEECH_LEVEL
 TRY_AGAIN = "try-again"  # Quiz, wrong key: shake and faint red overlay, no sound
-CORRECT = "correct"  # Quiz, right key: green flash with "Yay!"
+CORRECT = "correct"  # Quiz, right key: green flash with "Yaaaay!"
 CONFIG = HERE / "abc123.conf"  # not committed: holds the Parent password and the last Mode
 PLACEHOLDER = "changeme"  # Parent password written to a new config file
 PASSWORD_MS = 5000  # the whole Parent password must be typed within this long
@@ -102,6 +122,7 @@ class Game:
         self.rng = rng or random.Random()
         self.config = config
         self.last = None
+        self.gap = THROTTLE_MS  # how long after self.last input is ignored
         self.menu = False
         self.typed = []  # (key, time) of the latest keys, for the Parent password
         self._start(mode)
@@ -132,6 +153,7 @@ class Game:
             if key != self.card.name.lower():
                 return Result(self.card, None, TRY_AGAIN)
             self._next_quiz_card()
+            self.gap = CHEER_MS
             return Result(self.card, YAY, CORRECT)
         if self.mode == JUMP:
             self.index = next(i for i, c in enumerate(self.cards) if c.name.lower() == key)
@@ -182,7 +204,8 @@ class Game:
 
     def _throttled(self, now):
         """True if too soon after the last accepted input; otherwise accepts this one."""
-        if self.last is not None and now - self.last < THROTTLE_MS:
+        if self.last is not None and now - self.last < self.gap:
             return True
         self.last = now
+        self.gap = THROTTLE_MS
         return False

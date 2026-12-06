@@ -5,7 +5,7 @@ import sys
 
 import pygame
 
-from logic import CONFIG, CORRECT, MODES, THROTTLE_MS, TRY_AGAIN, Config, Game, load_cards
+from logic import CHEER_MS, CONFIG, CORRECT, MODES, TRY_AGAIN, Config, Game, load_cards
 
 KEYS = {getattr(pygame, f"K_{c}"): c for c in "abcdefghijklmnopqrstuvwxyz"}
 KEYS.update({getattr(pygame, f"K_{d}"): d for d in "0123456789"})
@@ -13,9 +13,9 @@ KEYS.update({getattr(pygame, f"K_KP{d}"): d for d in "0123456789"})
 SHAKE_MS = 400  # Try-again cue length
 SHAKE_PX = 30  # how far the Card moves sideways at the start of the shake
 RED = (255, 0, 0, 50)  # see-through red over the Card during the shake
-# Green flash on a right Quiz key. The "Yay!" speech is done by then (about 0.2 s), and no other
-# input can be accepted before it ends, so the next Card's audio always gets played.
-FLASH_MS = THROTTLE_MS
+# Green flash on a right Quiz key. It lasts as long as the game ignores input after the cheer,
+# so the cheer finishes and the next Card's audio always gets played.
+FLASH_MS = CHEER_MS
 GREEN = (0, 220, 0, 110)
 MENU_SHADE = (0, 0, 0, 200)
 MENU_LINES = ("Parent menu", "1  Step", "2  Quiz in order", "3  Quiz random", "4  Jump", "5  Quit")

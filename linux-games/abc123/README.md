@@ -2,7 +2,7 @@
 
 Toddler letters and numbers game for Ubuntu: full screen, cursor hidden, starts on the A Card. The Sequence is A–Z then 0–9. In Step, any letter or digit key (top row or numpad) shows the next Card, wrapping 9 to A. In Jump, each letter key shows that letter's Card and each digit key shows that number's Card. In both Modes, clicking the right half of the screen goes forward, the left half goes back.
 
-Quiz shows a Card and waits for its key, either in Sequence order (`quiz`) or in random order (`quiz-random`: every Card once in shuffled order, then a new shuffle, never the same Card twice in a row). A wrong letter or digit key gives the Try-again cue: the Card shakes under a faint red overlay, with no sound. The right key plays "Yay!" with a short green flash, then shows the next Card and plays its audio. Clicks do nothing in Quiz.
+Quiz shows a Card and waits for its key, either in Sequence order (`quiz`) or in random order (`quiz-random`: every Card once in shuffled order, then a new shuffle, never the same Card twice in a row). A wrong letter or digit key gives the Try-again cue: the Card shakes under a faint red overlay, with no sound. The right key plays "Yaaaay!" with a green flash, and every key is ignored until it finishes; then the next Card shows and plays its audio. Clicks do nothing in Quiz.
 
 In every Mode, every other key does nothing. Inputs closer than 300 ms apart are ignored.
 
@@ -13,6 +13,10 @@ Number Cards come from `numbers.json` (numeral, word, Twemoji codepoint, backgro
 ## Regenerating number assets
 
 After editing `numbers.json`, set up the asset tools described in `../../roku-games/abcs/README.md`, then run `python tools/gen_assets.py twemoji-svg/package numbers` from `roku-games/abcs/`. It uses the same Piper voice and loudness settings as the letters.
+
+## Recording your own voice
+
+`python tools/record.py` walks through every clip in `sounds/` (0-9, then yay) and shows what to say. For each one, Enter starts recording, Enter stops, and the take plays back. Then press k to keep it, r to redo, p to hear it again, or s to skip. Kept takes are trimmed, brought to the same loudness as the generated clips, and written over `sounds/<clip>.wav`. Name clips to record only those: `python tools/record.py 3 yay`. It needs ffmpeg and ffplay. On Windows it uses the first DirectShow microphone unless `--device` names one (`ffmpeg -list_devices true -f dshow -i dummy` lists them). On Linux it uses the default PulseAudio/PipeWire source. Quiz waits as long as the recorded "Yaaaay!" lasts before the next Card. Regenerating number assets overwrites recordings.
 
 ## Run
 

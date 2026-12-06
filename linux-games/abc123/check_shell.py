@@ -159,12 +159,16 @@ for k in other:
     assert not press(k), f"{pygame.key.name(k)} should do nothing"
 assert click(w * 3 // 4) == "A" and click(w // 4) == "A"
 assert played == [] and app.screen.get_at(corner)[:3] == a.color
-# Right key: "Yay!" and a green flash over the answered Card, then the next Card with its own audio.
+# Right key: "Yaaaay!" and a green flash over the answered Card, then the next Card with its own audio.
 assert press(pygame.K_a) and app.game.card.name == "B"
 assert played == [YAY], played
 flash = [c + (o - c) * GREEN[3] / 255 for c, o in zip(a.color, GREEN)]
 assert all(abs(p - f) <= 2 for p, f in zip(app.screen.get_at(corner), flash)), "green flash over the A Card"
-tick(FLASH_MS - 1)
+# Keys during the flash are ignored, so nothing cuts the cheer short.
+pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_b, mod=0, unicode="", scancode=0))
+tick(FLASH_MS - 2)
+assert app.game.card.name == "B" and played == [YAY], played
+tick(1)
 assert played == [YAY]
 tick(1)
 b_card = app.game.card

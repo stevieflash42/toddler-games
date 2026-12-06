@@ -1,9 +1,12 @@
 """Self-check for the game logic. Runs without a display; exits non-zero on failure."""
+import array
 import random
 import tempfile
+import wave
 from pathlib import Path
 
-from logic import CORRECT, JUMP, PLACEHOLDER, QUIZ, QUIZ_RANDOM, STEP, TRY_AGAIN, YAY, Config, Game, load_cards
+from logic import (CHEER_MS, CORRECT, JUMP, PLACEHOLDER, QUIZ, QUIZ_RANDOM, STEP, TRY_AGAIN, YAY, Config, Game,
+                   load_cards, speech_end_ms)
 
 LETTERS = [chr(c) for c in range(ord("A"), ord("Z") + 1)]
 DIGITS = list("0123456789")
@@ -95,17 +98,19 @@ assert (r.card.name, r.sound, r.cue) == ("A", None, TRY_AGAIN)
 # Other keys and all clicks do nothing.
 assert g.key(None, 2000) is None and g.card.name == "A"
 assert g.click(True, 3000) is None and g.click(False, 4000) is None and g.card.name == "A"
-# Right key: "Yay!" and the correct cue, then the next Card.
+# Right key: the cheer and the correct cue, then the next Card.
 r = g.key("a", 5000)
 assert (r.card.name, r.sound, r.cue) == ("B", YAY, CORRECT)
-# Throttle applies in Quiz, to right and wrong keys alike.
-assert g.key("b", 5299) is None and g.key("x", 5299) is None and g.card.name == "B"
-assert g.key("b", 5300).card.name == "C"
+# Every key is ignored until the cheer is over, then the 300 ms throttle is back.
+assert g.key("b", 5000 + CHEER_MS - 1) is None and g.key("x", 5000 + CHEER_MS - 1) is None and g.card.name == "B"
+t = 5000 + CHEER_MS
+assert g.key("x", t).cue == TRY_AGAIN
+assert g.key("b", t + 299) is None and g.key("b", t + 300).card.name == "C"
 # In order walks the whole Sequence and wraps 9 -> A.
 t = 10000
 seen = [g.card.name]
 for _ in range(35):
-    t += 300
+    t += CHEER_MS
     seen.append(g.key(g.card.name.lower(), t).card.name)
 assert seen == LETTERS[2:] + DIGITS + ["A", "B"], seen
 
@@ -115,7 +120,7 @@ def quiz_run(seed, n):
     g = Game(cards, QUIZ_RANDOM, random.Random(seed))
     seen, t = [g.card.name], 0
     for _ in range(n - 1):
-        t += 300
+        t += CHEER_MS
         r = g.key(g.card.name.lower(), t)
         assert r.sound == YAY and r.cue == CORRECT
         seen.append(r.card.name)
@@ -234,5 +239,22 @@ g = Game(cards, JUMP, config=Config(conf))
 typed(g, "mum42", 0, 400)
 r = g.key("5", 5000)
 assert r.quit and Config(conf).mode == JUMP, "quitting doesn't change the saved Mode"
+
+# speech_end_ms finds the last loud sample, ignoring quiet noise after it; CHEER_MS comes from yay.wav.
+clip = Path(tempfile.mkdtemp()) / "clip.wav"
+rate = 1000  # one sample per ms
+samples = array.array("h", [0] * 1000)
+samples[100] = 20000
+samples[450] = -20000  # speech ends at 450 ms
+samples[700] = 300  # quiet noise
+with wave.open(str(clip), "wb") as w:
+    w.setnchannels(1)
+    w.setsampwidth(2)
+    w.setframerate(rate)
+    w.writeframes(samples.tobytes())
+assert speech_end_ms(clip) == 450, speech_end_ms(clip)
+cheer_end = speech_end_ms(YAY)
+assert cheer_end > 0, f"{YAY} is silent"
+assert CHEER_MS > cheer_end, "input comes back only after the cheer"
 
 print("logic ok")

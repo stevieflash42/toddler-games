@@ -16,6 +16,7 @@ LINUX = ROOT.parent.parent / "linux-games" / "abc123"
 VOICE = "en_US-ryan-high"
 VOICES = ROOT / "voices"
 LENGTH_SCALE = 1.1
+CHEER_LENGTH_SCALE = 1.3  # slower than the Card audio so the cheer is clear
 PAUSE_S = 0.6
 # True speaks the IPA in words.json "phonetic" instead of the letter.
 PHONETIC = False
@@ -23,9 +24,9 @@ PHONETIC = False
 def run(*a):
     subprocess.run(a, check=True)
 
-def speak(text, out):
+def speak(text, out, length_scale):
     run(sys.executable, "-m", "piper", "-m", VOICE, "--data-dir", str(VOICES),
-        "--length-scale", str(LENGTH_SCALE), "--sentence-silence", str(PAUSE_S),
+        "--length-scale", str(length_scale), "--sentence-silence", str(PAUSE_S),
         "-f", str(out), "--", text)
 
 def icon(path, w, h):
@@ -43,9 +44,9 @@ def icon(path, w, h):
 def emoji_png(svg_dir, cp, out):
     run("inkscape", "-w", "512", "-h", "512", "-o", str(out), str(svg_dir / f"{cp}.svg"))
 
-def voice(text, out):
+def voice(text, out, length_scale=LENGTH_SCALE):
     raw = out.with_name(f"_{out.name}")
-    speak(text, raw)
+    speak(text, raw, length_scale)
     # apad: Roku stays silent on WAVs under 64 KiB; 2 s at 22050 Hz mono s16 is 88 KB.
     run("ffmpeg", "-y", "-loglevel", "error", "-i", str(raw),
         "-af", "loudnorm=I=-16:TP=-1.5,apad=whole_dur=2", "-ar", "22050", "-ac", "1", "-c:a", "pcm_s16le",
@@ -71,7 +72,7 @@ def numbers(svg_dir):
         if n["emoji"]:
             emoji_png(svg_dir, n["emoji"], LINUX / f"images/{n['number']}.png")
         voice(f"{n['word']}.", LINUX / f"sounds/{n['number']}.wav")
-    voice("Yay!", LINUX / "sounds/yay.wav")
+    voice("Yaaaay!", LINUX / "sounds/yay.wav", CHEER_LENGTH_SCALE)
 
 TARGETS = {"letters": letters, "icons": icons, "numbers": numbers}
 
