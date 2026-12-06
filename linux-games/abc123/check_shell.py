@@ -9,7 +9,7 @@ import pygame  # noqa: E402
 
 from abc123 import App, picture_rects  # noqa: E402
 from abc123 import FLASH_MS, GREEN, SHAKE_MS  # noqa: E402
-from logic import JUMP, QUIZ, QUIZ_RANDOM, STEP, YAY, Config  # noqa: E402
+from logic import CHEER_MS, JUMP, QUIZ, QUIZ_RANDOM, STEP, YAY, Config  # noqa: E402
 
 TMP = tempfile.mkdtemp()
 CONF = os.path.join(TMP, "abc123.conf")  # keeps the checks away from the real config file
@@ -21,9 +21,9 @@ now = 0
 
 
 def press(key):
-    """Post one key press 1 s after the last input, so the throttle never interferes."""
+    """Post one key press long after the last input, so neither the throttle nor the cheer's wait interferes."""
     global now
-    now += 1000
+    now += 1000 + CHEER_MS
     before = app.game.index
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=key, mod=0, unicode="", scancode=0))
     pygame.event.post(pygame.event.Event(pygame.KEYUP, key=key, mod=0, unicode="", scancode=0))

@@ -37,7 +37,7 @@ CHEER_MS = max(THROTTLE_MS, cheer_speech_ms + 100)  # +100: the speech's soft fa
 TRY_AGAIN = "try-again"  # Quiz, wrong key: shake and faint red overlay, no sound
 CORRECT = "correct"  # Quiz, right key: green flash with "Yaaaay!"
 CONFIG = HERE / "abc123.conf"  # not committed: holds the Parent password and the last Mode
-PLACEHOLDER = "changeme"  # Parent password written to a new config file
+PLACEHOLDER = "parent"  # Parent password written to a new config file
 PASSWORD_MS = 5000  # the whole Parent password must be typed within this long
 MENU = {"1": STEP, "2": QUIZ, "3": QUIZ_RANDOM, "4": JUMP, "5": None}  # parent menu keys; None quits
 

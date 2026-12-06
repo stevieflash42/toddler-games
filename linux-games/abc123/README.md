@@ -37,7 +37,7 @@ Not yet checked on the Ubuntu box: that cage installs from Ubuntu's repositories
 The first launch creates `abc123.conf` next to the game (gitignored, never committed):
 
 ```
-password=changeme
+password=parent
 mode=step
 ```
 
