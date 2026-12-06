@@ -1,6 +1,7 @@
 """abc123: toddler letters and numbers game for Linux. Run with `python3 abc123.py` (the saved Mode), or name a Mode
 to try it without saving: `python3 abc123.py [step|quiz|quiz-random|jump]`."""
 import math
+import subprocess
 import sys
 
 import pygame
@@ -19,6 +20,25 @@ FLASH_MS = CHEER_MS
 GREEN = (0, 220, 0, 110)
 MENU_SHADE = (0, 0, 0, 200)
 MENU_LINES = ("Parent menu", "1  Step", "2  Quiz in order", "3  Quiz random", "4  Jump", "5  Quit")
+# The keyboard's volume keys (Fn+F-key on many laptops) change the system volume while the parent menu is open.
+# cage has no volume control of its own, so the game does it.
+VOLUME_KEYS = {pygame.K_VOLUMEUP: "5%+", pygame.K_VOLUMEDOWN: "5%-"}
+SINK = "@DEFAULT_AUDIO_SINK@"
+
+
+def system_volume(change=None):
+    """Apply `change` ("5%+" or "5%-") to the PipeWire output volume, capped at 100%, and unmute so the change
+    can be heard; return the volume as text, or "?" when wpctl is missing or fails (e.g. Windows)."""
+    try:
+        if change:
+            subprocess.run(["wpctl", "set-volume", "-l", "1.0", SINK, change], check=True)
+            subprocess.run(["wpctl", "set-mute", SINK, "0"], check=True)
+        reply = subprocess.run(["wpctl", "get-volume", SINK], capture_output=True, text=True, check=True)
+        level = float(reply.stdout.split()[1])  # "Volume: 0.45" or "Volume: 0.45 [MUTED]"
+    except (OSError, subprocess.CalledProcessError, IndexError, ValueError):
+        return "?"
+    muted = " (muted)" if "MUTED" in reply.stdout else ""
+    return f"{round(level * 100)}%{muted}"
 
 
 def square(size, center):
@@ -64,6 +84,7 @@ class App:
         self.cue = None  # TRY_AGAIN or CORRECT while its animation runs
         self.cue_at = 0
         self.shown = self.game.card  # the Card on screen; during the green flash, the one just answered
+        self.volume = "?"  # system volume as shown in the parent menu, read when it opens
         self.play(self.shown.sound)
         self.draw(0)
 
@@ -75,6 +96,8 @@ class App:
 
     def show(self, result, now):
         self.cue, self.cue_at = result.cue, now
+        if result.menu:
+            self.volume = system_volume()
         if result.sound:  # the Try-again cue is silent
             self.play(result.sound)
         self.draw(now)
@@ -119,9 +142,10 @@ class App:
             shade = pygame.Surface((w, h), pygame.SRCALPHA)
             shade.fill(MENU_SHADE)
             self.screen.blit(shade, (0, 0))
-            for i, line in enumerate(MENU_LINES):
+            lines = MENU_LINES + (f"Volume keys  {self.volume}",)
+            for i, line in enumerate(lines):
                 text = self.menu_font.render(line, True, "white")
-                self.screen.blit(text, text.get_rect(midleft=(w // 3, h * (i + 2) // (len(MENU_LINES) + 3))))
+                self.screen.blit(text, text.get_rect(midleft=(w // 3, h * (i + 2) // (len(lines) + 3))))
         pygame.display.flip()
 
     def process(self, now):
@@ -130,6 +154,11 @@ class App:
         for e in pygame.event.get():
             if e.type == pygame.QUIT:
                 return False
+            if e.type == pygame.KEYDOWN and self.game.menu and e.key in VOLUME_KEYS:
+                self.volume = system_volume(VOLUME_KEYS[e.key])
+                self.play(self.game.card.sound)  # so the parent hears the new level
+                self.draw(now)
+                continue
             if e.type == pygame.KEYDOWN:
                 shown = self.game.key(KEYS.get(e.key), now)
             elif e.type == pygame.MOUSEBUTTONDOWN and e.button in (1, 2, 3):

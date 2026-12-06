@@ -7,10 +7,21 @@ os.environ["SDL_AUDIODRIVER"] = "dummy"
 
 import pygame  # noqa: E402
 
+import abc123  # noqa: E402
 from abc123 import App, picture_rects  # noqa: E402
 from abc123 import FLASH_MS, GREEN, SHAKE_MS  # noqa: E402
 from logic import CHEER_MS, JUMP, QUIZ, QUIZ_RANDOM, STEP, YAY, Config  # noqa: E402
 
+volume_calls = []  # never touch the real system volume
+real_system_volume = abc123.system_volume
+
+
+def fake_system_volume(change=None):
+    volume_calls.append(change)
+    return f"fake {change}"
+
+
+abc123.system_volume = fake_system_volume
 TMP = tempfile.mkdtemp()
 CONF = os.path.join(TMP, "abc123.conf")  # keeps the checks away from the real config file
 app = App(config=CONF)
@@ -48,7 +59,8 @@ for k in allowed:
 
 other = [pygame.K_ESCAPE, pygame.K_TAB, pygame.K_LSUPER, pygame.K_RSUPER, pygame.K_LEFT, pygame.K_RIGHT,
          pygame.K_UP, pygame.K_DOWN, pygame.K_F1, pygame.K_F4, pygame.K_F12, pygame.K_SPACE, pygame.K_RETURN,
-         pygame.K_LALT, pygame.K_LCTRL, pygame.K_LSHIFT, pygame.K_KP_ENTER, pygame.K_KP_PLUS, pygame.K_MINUS]
+         pygame.K_LALT, pygame.K_LCTRL, pygame.K_LSHIFT, pygame.K_KP_ENTER, pygame.K_KP_PLUS, pygame.K_MINUS,
+         pygame.K_VOLUMEUP, pygame.K_VOLUMEDOWN]
 for k in other:
     assert not press(k), f"{pygame.key.name(k)} should do nothing"
 
@@ -231,8 +243,22 @@ assert max(r, g, b) < max(shown.color) // 2, "menu shade over the Card"
 # While the menu is open, clicks, letters, and other keys do nothing.
 for x in (0, w - 1):
     assert click(x) == shown.name and app.game.menu
-for k in [pygame.K_a, pygame.K_9] + other:
+assert volume_calls == [None], "volume keys do nothing outside the menu; opening it reads the volume"
+assert app.volume == "fake None"
+for k in [pygame.K_a, pygame.K_9] + [k for k in other if k not in abc123.VOLUME_KEYS]:
     assert not press(k) and app.game.menu, pygame.key.name(k)
+# Volume keys change the system volume, play the Card's audio at the new level, and show it; the menu stays open.
+played = []
+real_play = app.play
+app.play = lambda sound: (played.append(sound), real_play(sound))
+try:
+    for k, change in abc123.VOLUME_KEYS.items():
+        played.clear()
+        assert not press(k) and app.game.menu, pygame.key.name(k)
+        assert volume_calls[-1] == change and played == [shown.sound], (volume_calls, played)
+        assert app.volume == f"fake {change}"
+finally:
+    app.play = real_play
 # Each choice switches Mode, saves it, and a relaunch starts in it.
 for key, mode in ((pygame.K_2, QUIZ), (pygame.K_KP3, QUIZ_RANDOM), (pygame.K_4, JUMP), (pygame.K_KP1, STEP)):
     if not app.game.menu:
@@ -256,5 +282,36 @@ for k in PASSWORD + [pygame.K_5]:
 app.run()
 assert not pygame.get_init()
 assert Config(CONF).mode == QUIZ, "quitting keeps the saved Mode"
+
+# system_volume: wpctl commands and how its reply is shown, with wpctl faked.
+wpctl_calls = []
+wpctl_reply = "Volume: 0.45\n"
+real_run = subprocess.run
+
+
+def fake_run(args, **kwargs):
+    wpctl_calls.append(args)
+    return subprocess.CompletedProcess(args, 0, wpctl_reply, "")
+
+
+def missing_wpctl(args, **kwargs):
+    raise FileNotFoundError("wpctl")
+
+
+subprocess.run = fake_run
+try:
+    assert real_system_volume("5%+") == "45%"
+    assert wpctl_calls == [["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"],
+                           ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"],
+                           ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]], wpctl_calls
+    wpctl_reply = "Volume: 0.30 [MUTED]\n"
+    assert real_system_volume() == "30% (muted)"
+    wpctl_reply = "unexpected\n"
+    assert real_system_volume() == "?", "an unreadable reply doesn't crash the game"
+    subprocess.run = missing_wpctl
+    assert real_system_volume("5%-") == "?", "no wpctl (e.g. Windows): shown as ?"
+finally:
+    subprocess.run = real_run
+    abc123.system_volume = real_system_volume
 
 print("shell ok")

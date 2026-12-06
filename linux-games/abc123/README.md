@@ -30,7 +30,7 @@ To start it, pick your user at the login screen, choose "Toddler Games" from the
 
 The game saves `abc123.conf` in this folder, so the user who logs in needs write access to it.
 
-Not yet checked on the Ubuntu box: that cage installs from Ubuntu's repositories, that the shortcuts above are blocked, that audio plays and the cursor is hidden, that pygame receives numpad keys under cage, and that quitting returns to the login screen.
+Not yet checked on the Ubuntu box: that cage installs from Ubuntu's repositories, that the shortcuts above are blocked, that audio plays and the cursor is hidden, that pygame receives numpad keys and the volume keys under cage, that `wpctl` reaches PipeWire in the cage session, and that quitting returns to the login screen.
 
 ## Parent password and parent menu
 
@@ -43,7 +43,7 @@ mode=step
 
 Change `password` to your own word, letters and digits only (case doesn't matter). The game refuses to start if it has anything else, such as spaces.
 
-Type the Parent password within 5 seconds to open the parent menu. Its keys act as normal game presses while you type, and any other key in between starts it over. In the menu, press 1 for Step, 2 for Quiz in order, 3 for Quiz random, 4 for Jump, or 5 to quit (top-row or numpad digits). Clicks and other keys do nothing while the menu is open. A Mode chosen here starts from its first Card and is saved to `mode=` in `abc123.conf`, so the next launch starts in it. Your other lines in the file are kept.
+Type the Parent password within 5 seconds to open the parent menu. Its keys act as normal game presses while you type, and any other key in between starts it over. In the menu, press 1 for Step, 2 for Quiz in order, 3 for Quiz random, 4 for Jump, or 5 to quit (top-row or numpad digits). Clicks and other keys do nothing while the menu is open. The keyboard's volume up and down keys (Fn+F-key on many laptops) change the system volume by 5%, up to 100%, and unmute it, using PipeWire's `wpctl`. Each press plays the current Card's audio at the new level and shows the level in the menu, which stays open. Outside the menu the volume keys do nothing. A Mode chosen here starts from its first Card and is saved to `mode=` in `abc123.conf`, so the next launch starts in it. Your other lines in the file are kept.
 
 ## Checks
 
